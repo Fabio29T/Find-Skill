@@ -45,6 +45,8 @@ import { fetchMintlifySkill } from './mintlify.ts';
 import {
   addSkillToLock,
   fetchSkillFolderHash,
+  computeLocalSkillFolderHash,
+  getGitHubToken,
   isPromptDismissed,
   dismissPrompt,
   getLastSelectedAgents,
@@ -601,10 +603,14 @@ async function handleRemoteSkill(
   // Add to skill lock file for update tracking (only for global installs)
   if (successful.length > 0 && installGlobally) {
     try {
-      // Try to fetch the folder hash from GitHub Trees API
+      // Try to fetch the folder hash from GitHub Trees API (with auth for private repos)
       let skillFolderHash = '';
       if (remoteSkill.providerId === 'github') {
-        const hash = await fetchSkillFolderHash(remoteSkill.sourceIdentifier, url);
+        const hash = await fetchSkillFolderHash(
+          remoteSkill.sourceIdentifier,
+          url,
+          getGitHubToken()
+        );
         if (hash) skillFolderHash = hash;
       }
 
@@ -1868,12 +1874,22 @@ export async function runAdd(args: string[], options: AddOptions = {}): Promise<
         const skillDisplayName = getSkillDisplayName(skill);
         if (successfulSkillNames.has(skillDisplayName)) {
           try {
-            // Fetch the folder hash from GitHub Trees API
+            // Fetch the folder hash from GitHub Trees API (with auth for private repos)
+            // Falls back to local git computation when API is unavailable
             let skillFolderHash = '';
             const skillPathValue = skillFiles[skill.name];
             if (parsed.type === 'github' && skillPathValue) {
-              const hash = await fetchSkillFolderHash(normalizedSource, skillPathValue);
-              if (hash) skillFolderHash = hash;
+              const hash = await fetchSkillFolderHash(
+                normalizedSource,
+                skillPathValue,
+                getGitHubToken()
+              );
+              if (hash) {
+                skillFolderHash = hash;
+              } else if (tempDir) {
+                const localHash = computeLocalSkillFolderHash(tempDir, skillPathValue);
+                if (localHash) skillFolderHash = localHash;
+              }
             }
 
             await addSkillToLock(skill.name, {
