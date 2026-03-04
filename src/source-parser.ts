@@ -226,6 +226,27 @@ export function parseSource(input: string): ParsedSource {
     };
   }
 
+  // SSH URLs: git@host:owner/repo.git
+  // Detect GitHub and GitLab SSH URLs so they get the correct sourceType
+  // for lock file tracking and update detection. We preserve the original
+  // SSH URL so cloning still works for private repos.
+  const sshUrlMatch = input.match(/^git@([^:]+):(.+?)(?:\.git)?$/);
+  if (sshUrlMatch) {
+    const [, hostname] = sshUrlMatch;
+    if (hostname === 'github.com') {
+      return {
+        type: 'github',
+        url: input,
+      };
+    }
+    if (hostname === 'gitlab.com') {
+      return {
+        type: 'gitlab',
+        url: input,
+      };
+    }
+  }
+
   // Well-known skills: arbitrary HTTP(S) URLs that aren't GitHub/GitLab
   // This is the final fallback for URLs - we'll check for /.well-known/skills/index.json
   if (isWellKnownUrl(input)) {
